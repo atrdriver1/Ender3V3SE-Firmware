@@ -978,7 +978,16 @@ G29_TYPE GcodeSuite::G29()
         DWIN_ICON_Not_Filter_Show(HMI_flag.language, LANGUAGE_LEVELING_CONFIRM,BUTTON_OK_X, BUTTON_OK_Y);// 确认按钮
         Draw_Leveling_Highlight(0); //默认选择0
       }
-      DWIN_ICON_Show(HMI_flag.language ,LANGUAGE_LEVEL_FINISH ,  WORD_TITLE_X, WORD_TITLE_Y);  //调平完成标题
+        DWIN_ICON_Show(HMI_flag.language ,LANGUAGE_LEVEL_FINISH ,  WORD_TITLE_X, WORD_TITLE_Y);  //调平完成标题
+
+        // Turn off both heaters after successful local bed leveling
+        thermalManager.setTargetHotend(0, 0);
+        thermalManager.setTargetBed(0);
+
+        #if ENABLED(PROBING_HEATERS_OFF)
+          temphot = 0;
+        #endif
+        
       HMI_flag.local_leveling_flag = false;
     }
 #endif
