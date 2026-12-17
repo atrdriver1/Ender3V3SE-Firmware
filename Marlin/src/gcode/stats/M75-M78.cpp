@@ -26,11 +26,35 @@
 
 #include "../../MarlinCore.h" // for startOrResumeJob
 
+#if ENABLED(DWIN_CREALITY_LCD)
+  #include "../../lcd/dwin/e3v2/dwin.h"
+  #include "../../sd/cardreader.h"
+#endif
+
 /**
  * M75: Start print timer
  */
 void GcodeSuite::M75() {
+  const bool new_job = !print_job_timer.isRunning() &&
+                       !print_job_timer.isPaused();
+
   startOrResumeJob();
+
+  #if ENABLED(DWIN_CREALITY_LCD)
+    if (!card.isFileOpen()) {
+      if (new_job) {
+        #if ENABLED(LCD_SET_PROGRESS_MANUALLY)
+          ui.set_progress(0);
+        #endif
+
+        #if ENABLED(USE_M73_REMAINING_TIME)
+          ui.reset_remaining_time();
+        #endif
+      }
+
+      Goto_PrintProcess();
+    }
+  #endif
 }
 
 /**
@@ -45,6 +69,11 @@ void GcodeSuite::M76() {
  */
 void GcodeSuite::M77() {
   print_job_timer.stop();
+
+  #if ENABLED(DWIN_CREALITY_LCD)
+    if (!card.isFileOpen())
+      Goto_MainMenu();
+  #endif
 }
 
 #if ENABLED(PRINTCOUNTER)

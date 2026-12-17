@@ -51,7 +51,7 @@
   #define MULTI_E_MANUAL 1
 #endif
 
-#if HAS_DISPLAY
+#if ANY(HAS_DISPLAY, SHOW_REMAINING_TIME)
   #include "../module/printcounter.h"
 #endif
 

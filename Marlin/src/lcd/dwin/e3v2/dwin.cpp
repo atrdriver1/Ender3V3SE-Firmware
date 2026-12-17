@@ -2834,7 +2834,22 @@ void Goto_PrintProcess()
     DWIN_ICON_Show(ICON, ICON_PrintTime, ICON_PRINT_TIME_X, ICON_PRINT_TIME_Y);     // 打印时间图标
     DWIN_ICON_Show(ICON, ICON_RemainTime,ICON_RAMAIN_TIME_X, ICON_RAMAIN_TIME_Y);   // 剩余时间图标
   #endif 
-  _card_percent = card.percentDone();
+  #if ENABLED(LCD_SET_PROGRESS_MANUALLY)
+  if (!card.isFileOpen() && !HMI_flag.cloud_printing_flag)
+  {
+    _card_percent = ui.get_progress_percent();
+
+    #if ENABLED(USE_M73_REMAINING_TIME)
+      _remain_time = ui.get_remaining_time();
+    #else
+      _remain_time = 0;
+    #endif
+  }
+  else
+#endif
+  {
+    _card_percent = card.percentDone();
+  }
   Draw_Print_ProgressBar();      //显示当前打印进度
   Draw_Print_ProgressElapsed();  //显示当前时间
   Draw_Print_ProgressRemain();   //显示剩余时间
@@ -7735,6 +7750,46 @@ void EachMomentUpdate()
       Draw_Print_ProgressRemain();
     }
   }
+
+  #if ENABLED(LCD_SET_PROGRESS_MANUALLY)
+  else if (!card.isFileOpen() &&
+           !HMI_flag.cloud_printing_flag &&
+           !dwin_abort_flag &&
+           print_job_timer.isRunning() &&
+           checkkey == PrintProcess)
+  {
+    // Update progress during host-controlled printing
+    const uint8_t host_pct = ui.get_progress_percent();
+
+    if (_card_percent != host_pct)
+    {
+      _card_percent = host_pct;
+      Draw_Print_ProgressBar();
+    }
+
+    // Update elapsed print time when the displayed minute changes
+static uint32_t last_host_elapsed_min = 0xFFFFFFFFUL;
+const uint32_t host_elapsed_min = print_job_timer.duration() / 60UL;
+
+if (last_host_elapsed_min != host_elapsed_min)
+{
+  last_host_elapsed_min = host_elapsed_min;
+  Draw_Print_ProgressElapsed();
+}
+
+    // Update remaining print time
+    #if ENABLED(USE_M73_REMAINING_TIME)
+      const uint32_t host_remaining = ui.get_remaining_time();
+
+      if (_remain_time != host_remaining)
+      {
+        _remain_time = host_remaining;
+        Draw_Print_ProgressRemain();
+      }
+    #endif
+  }
+#endif
+
   else if (dwin_abort_flag && !HMI_flag.home_flag) 
   {
     // Print Stop

@@ -1547,19 +1547,7 @@ void MarlinUI::update() {
     print_job_timer.start(); // Also called by M24
   }
 
-  #if HAS_PRINT_PROGRESS
-
-    MarlinUI::progress_t MarlinUI::_get_progress() {
-      return (
-        TERN0(LCD_SET_PROGRESS_MANUALLY, (progress_override & PROGRESS_MASK))
-        #if ENABLED(SDSUPPORT)
-          ?: TERN(HAS_PRINT_PROGRESS_PERMYRIAD, card.permyriadDone(), card.percentDone())
-        #endif
-      );
-    }
-
-  #endif
-
+  
   #if HAS_TOUCH_BUTTONS
 
     //
@@ -1607,6 +1595,23 @@ void MarlinUI::update() {
   }
 
 #endif // !HAS_DISPLAY && !HAS_STATUS_MESSAGE
+
+#if HAS_PRINT_PROGRESS
+
+  #if ENABLED(SDSUPPORT)
+    #include "../sd/cardreader.h"
+  #endif
+
+  MarlinUI::progress_t MarlinUI::_get_progress() {
+    return (
+      TERN0(LCD_SET_PROGRESS_MANUALLY, (progress_override & PROGRESS_MASK))
+      #if ENABLED(SDSUPPORT)
+        ?: TERN(HAS_PRINT_PROGRESS_PERMYRIAD, card.permyriadDone(), card.percentDone())
+      #endif
+    );
+  }
+
+#endif
 
 #if ENABLED(SDSUPPORT)
 
