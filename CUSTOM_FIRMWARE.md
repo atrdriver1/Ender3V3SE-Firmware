@@ -22,9 +22,9 @@ The original Marlin README and license are preserved.
 
 ### Modification 001 - Automatic Heater Shutdown After Bed Leveling
 
-**Status:** Implemented and successfully tested  
-**Validation date:** December 16, 2026  
-**Git commit:** `46b38d5`  
+**Status:** Implemented and successfully tested
+**Validation date:** December 16, 2026
+**Git commit:** `46b38d5`
 **GitHub release:** `v1.0.6-custom.1`
 
 #### Problem
@@ -87,7 +87,7 @@ Long-term reliability testing remains ongoing.
 
 ### Modification 002 - Host Action Commands and Host Prompt Support
 
-**Status:** Implemented; partially validated  
+**Status:** Implemented; host controls subsequently validated in Modification 005
 **Validation date:** December 17, 2026
 
 #### Problem
@@ -138,13 +138,11 @@ The original Creality Pause, Resume, and Stop routines perform independent print
 
 These routines require additional modification before they can safely control an OctoPrint print job.
 
-**Do not use the physical Pause, Resume, or Stop buttons during OctoPrint-controlled printing until further development and testing have been completed.**
-
-Use the OctoPrint interface for these operations.
+These limitations applied to this intermediate build. Use Modification 005 or later with the required OctoPrint scripts for physical host print controls.
 
 ### Modification 003 - Automatic Print Screen Activation
 
-**Status:** Implemented and successfully tested  
+**Status:** Implemented and successfully tested
 **Validation date:** December 17, 2026
 
 #### Problem
@@ -193,7 +191,7 @@ SHA-256:
 
 ### Modification 004 - Host Print Progress and Time Display
 
-**Status:** Implemented and successfully tested  
+**Status:** Implemented and successfully tested
 **Validation date:** December 17, 2026
 
 #### Problem
@@ -306,33 +304,218 @@ Elapsed print job time includes preheating because M75 is issued at the beginnin
 
 The host-controlled print display modifications passed initial functional testing and are accepted as the current development baseline.
 
-Physical printer Pause, Resume, and Stop controls remain under development.
+Physical printer Pause, Resume, and Stop controls were subsequently implemented in Modification 005.
+
+### Modification 005 - Physical Host Print Controls
+
+**Status:** Implemented and initially validated December 21, 2026.
+
+The physical Pause, Print (resume), and Stop selections request OctoPrint actions via `//action:pause`, `//action:resume`, and `//action:cancel` for host jobs. The host path bypasses the original SD parking, extrusion and abort routines. OctoPrint performs the actual job control and movement scripts. M76 pauses the timer and refreshes the host printing screen; M75 resumes it and M77 returns to the main menu.
+
+Modified files: `Marlin/src/lcd/dwin/e3v2/dwin.cpp` and `Marlin/src/gcode/stats/M75-M78.cpp`.
+
+RAM: 23,248 bytes; Flash: 229,876 bytes.
+
+Verified binary: `V1.0.6_Heater_Shutdown_Host_Actions_Print_Controls.bin`
+
+SHA-256: `961ee3e3fbaeb72ff694808cc9402c87cdcd002b7a90ecfef07fa8817e6f7b1b`
+
+Manual action tests and live cube pause, resume and cancellation passed. Cancellation position capture initially failed intermittently, preventing the scripted Z lift. Tests in safe mode and subsequently normal mode succeeded, including with Cancel Objects enabled. The cause was not established.
+
+### Modification 006 - Saved Print State and Host Parking
+
+**Status:** Implemented and initially validated December 21-23, 2026.
+
+Enable one saved position slot (`SAVED_POSITIONS 1`). Extend G60/G61 with an optional P flag to save and restore the positioning mode bitmask (including extrusion mode) and feedrate alongside the existing position. Standard commands without P retain their original behavior. G61 S0 E P restores the logical extrusion coordinate and saved modes/feedrate without physical extrusion; the saved mode state is consumed on restoration.
+
+Modified files:
+
+- `Marlin/Configuration_adv.h`
+- `Marlin/src/gcode/feature/pause/G60.cpp`
+- `Marlin/src/gcode/feature/pause/G61.cpp`
+- `Marlin/src/module/motion.cpp`
+- `Marlin/src/module/motion.h`
+
+RAM: 23,272 bytes; Flash: 230,476 bytes.
+
+Verified binary: `V1.0.6_Heater_Shutdown_Host_Actions_Saved_State.bin`
+
+SHA-256: `29a5a24cad9e7b08ee18a9c2a9259f56c042f14379ab97b77a7b1fc8063414ff`
+
+Manual tests verified XYZ restoration, absolute and relative positioning/extrusion modes, and feedrate restoration. Live absolute and relative extrusion cube tests passed, including repeated pauses and cancellation while paused. Minor pause blemishes were observed. Standalone SD pause/resume and cancellation were also tested with the printer-side runout sensor bypassed.
+
+### Modification 007 - Host Filename Display
+
+**Status:** Implemented and initially validated December 23, 2026.
+
+M117 FILENAME: stores a host filename in a 128-byte buffer. Ordinary M117 messages retain their existing behavior. The print screen uses the host filename for host jobs and the original SD filename for SD jobs. Scrolling state is reset on screen entry, the scrolling buffer is null-terminated, and the final character is included. M77 clears the host filename. Pause/resume retains it.
+
+The SD startup path queues file opening before the file is actually open. An additional check of the SD recovery printing flag preserves SD filenames during this interval.
+
+Modified files: `Marlin/src/gcode/lcd/M117.cpp`, `Marlin/src/gcode/stats/M75-M78.cpp`, `Marlin/src/lcd/dwin/e3v2/dwin.cpp`, `Marlin/src/lcd/dwin/e3v2/dwin.h`.
+
+| Build | RAM (bytes) | Flash (bytes) |
+|---|---:|---:|
+| Filename | 23,400 | 230,596 |
+| SD filename fix | 23,400 | 230,612 |
+
+Verified binaries and SHA-256:
+
+- `V1.0.6_Heater_Shutdown_Host_Actions_Filename.bin`: `941ce8580a6e3d6042c4b12e3e78506054bcb1dedd880727ecfe8f59bc4b4a95`
+- `V1.0.6_Heater_Shutdown_Host_Actions_Filename_SD_Fix.bin`: `c70d5e7ff757c35afb2d405fa3a1321120f75fd23fad137a2f0c25d6d4e69f5e`
+
+Short and long host filenames, scrolling, pause/resume, clearing after completion/cancellation, SD filename display and SD-to-host filename transition passed initial tests. Arbitrary Unicode and maximum-length command handling have not been validated.
+
+### Modification 008 - Print Completion State Reset
+
+**Status:** Implemented and initially validated December 24, 2026.
+
+An SD print exhibited an unresponsive selection cursor and returned to the main menu on attempted cancellation while printing continued. The printer was powered off. Stale completion state was suspected, but the exact cause was not established.
+
+Add `DWIN_ResetPrintCompletionState()` to clear `print_finish`, `done_confirm_flag`, and `dwin_abort_flag` before a new SD print or a new host job (M75). Do not reset these flags during ordinary host resume or screen redraws.
+
+Modified files: `Marlin/src/lcd/dwin/e3v2/dwin.cpp`, `Marlin/src/lcd/dwin/e3v2/dwin.h`, `Marlin/src/gcode/stats/M75-M78.cpp`.
+
+RAM: 23,400 bytes (35.7%); Flash: 230,652 bytes (44.0%).
+
+Physically tested binary: `V1.0.6_Heater_Shutdown_Host_Actions_Completion_Reset.bin`
+
+SHA-256: `8d205387fdbceee36112f42f7567c0e4d75a94f2bf7923f0660d60331eda5ba2`
+
+Build timestamp reported by M115: December 24, 2026 12:16:58.
+
+The compiled binary, backup and SD copy were verified by SHA-256. M115 confirmed host actions, prompt support, build percentage, print job and thermal protection capabilities remained enabled.
+
+Six successive print jobs without power cycling:
+
+| Job | Method | Result |
+|---|---|---|
+| 1 | SD | Responsive knob; cancellation passed |
+| 2 | SD | Responsive knob; normal completion |
+| 3 | SD | Responsive knob; cancellation passed |
+| 4 | OctoPrint | Physical pause, resume and stop passed; Z lift and heater/fan/motor shutdown confirmed |
+| 5 | SD | Responsive knob; cancellation passed |
+| 6 | OctoPrint | Normal completion |
+
+Automatic bed leveling was then performed and both heaters were confirmed off after completion. The original failure did not recur in these tests. A transient 100% indication was observed at SD startup after normal completion; progress corrected itself after purge lines. The cause of that cosmetic issue is not confirmed.
+
+A final source formatting cleanup removed unrelated whitespace changes and corrected indentation. Git reported no non-whitespace differences between the reconstructed DWIN file and its backup. The final clean build succeeded with identical RAM and Flash usage. This rebuild was not flashed or physically tested; the recorded hash above identifies the physically tested binary, not the later rebuild.
 
 ## OctoPrint Configuration
 
-The following OctoPrint configuration is required to take full advantage of the host print display modifications.
+Tested with OctoPrint 2.0.3. The following scripts are intended for this custom firmware and the Ender 3 V3 SE (220 x 220 x 250 mm profile). Do not use the extended G60/G61 P commands with unmodified firmware. Review existing scripts before replacing them. Enable **Log position on pause** and **Log position on cancel** under Settings > Serial Connection > Behaviour.
 
 ### G-code Scripts
 
-Navigate to:
-
-Settings > GCODE Scripts
+Navigate to Settings > GCODE Scripts.
 
 #### Before print job starts
 
-```
+```jinja2
+; Send filename to printer display
+M117 FILENAME:{{ event.name | default('') | replace(';', '_') | replace('*', '_') | replace('\r', '_') | replace('\n', '_') | truncate(100, true, '') }}
+; Start print timer and activate printing screen
 M75
 ```
 
 #### After print job completes
 
-```
+```gcode
 M77
 ```
 
-If existing scripts are present, preserve their required functionality when incorporating these commands.
+The slicer end G-code remains responsible for normal completion heater, fan and motor shutdown.
 
-The cancellation, pause, and resume scripts have not yet been finalized for integration with the printer's physical controls.
+#### After print job is paused
+
+```jinja2
+; Finish queued movements
+M400
+; Pause print timer
+M76
+; Save position, positioning modes and feedrate
+G60 S0 P
+{% if pause_position.z is defined and pause_position.z is not none %}
+  {% set lift = [10, 250 - pause_position.z]|min %}
+  {% if lift >= 5 %}
+; Retract 2.5 mm of filament
+M83
+G1 E-2.5 F1800
+; Raise gantry
+G91
+G1 Z{{ lift }} F300
+; Park nozzle to the left and bed forward
+G90
+G1 X5 Y215 F3000
+  {% endif %}
+{% endif %}
+; Wait for parking movements to complete
+M400
+```
+
+#### Before print job is resumed
+
+```jinja2
+; Wait for any pending movements
+M400
+; Restore original printing temperatures
+{% if pause_temperature['b'].target is defined and pause_temperature['b'].target is not none %}
+M140 S{{ pause_temperature['b'].target }}
+{% endif %}
+{% if pause_temperature[0].target is defined and pause_temperature[0].target is not none %}
+  {% if pause_temperature[0].target >= 180 %}
+M109 S{{ pause_temperature[0].target }}
+  {% endif %}
+{% endif %}
+; Return to saved printing position
+{% if pause_position.z is defined and pause_position.z is not none %}
+  {% set lift = [10, 250 - pause_position.z]|min %}
+  {% if lift >= 5 %}
+; Return X and Y while nozzle is raised
+G61 S0 X0 Y0 F3000
+M400
+; Lower nozzle to original printing height
+G61 S0 Z0 F300
+M400
+; Unretract 2.5 mm of filament
+M83
+G1 E2.5 F1800
+M400
+  {% endif %}
+{% endif %}
+; Restore extrusion position, positioning modes and feedrate
+G61 S0 E P
+; Resume print timer and update display
+M75
+```
+
+#### After print job is cancelled
+
+```jinja2
+; Wait for queued movements to finish
+M400
+; Raise gantry by up to 10 mm
+{% if cancel_position.z is defined and cancel_position.z is not none %}
+  {% set lift = [10, 250 - cancel_position.z]|min %}
+  {% if lift > 0 %}
+G91
+G1 Z{{ lift }} F600
+G90
+M400
+  {% endif %}
+{% endif %}
+; Disable all heaters
+{% snippet 'disable_hotends' %}
+{% snippet 'disable_bed' %}
+; Disable part cooling fan
+M106 S0
+; Disable motors
+M84
+; Stop print timer and return display to main menu
+M77
+```
+
+These scripts were tested under supervised normal printing conditions. They are not fail-safe: missing position data can prevent parking or cancellation lift; missing or low saved nozzle temperature can skip M109 without preventing resume. The bed target is restored without waiting for bed temperature. Long pauses, near-limit movements and recovery after interrupted scripts have not been comprehensively validated. Do not resume if the saved position or temperature is invalid, the axes have moved unexpectedly, or parking failed. Do not leave a heated paused printer unattended.
 
 ### M73 Progress Plugin
 
@@ -355,52 +538,46 @@ The M73 Progress plugin supplies the firmware with progress percentage and estim
 
 The DisplayLayerProgress plugin is not required for this functionality.
 
+### Cancel Objects Plugin (Optional)
+
+OctoPrint Cancel Objects was tested on a three-cube print with Cura Combing Mode Off, Relative Extrusion enabled, and `;MESH:ENDGCODE` as the first line of the slicer end G-code. One object was cancelled and the other two completed. Firmware M486 is not required for this workflow. A dedicated Cura profile is planned; these slicer settings are not requirements for ordinary pause/resume.
+
 ## Current Development Baseline
 
-**Date:** December 17, 2026
+**Date:** December 24, 2026
 
 **Firmware:** V1.0.6 Custom
 
-**Latest tested binary:**
+**Latest physically tested binary:** `V1.0.6_Heater_Shutdown_Host_Actions_Completion_Reset.bin`
 
-`V1.0.6_Heater_Shutdown_Host_Actions_Progress.bin`
-
-**SHA-256:**
-
-`38ccdab59187869bf39426c976a388541316276750761f67af6e729284e1d533`
+**SHA-256:** `8d205387fdbceee36112f42f7567c0e4d75a94f2bf7923f0660d60331eda5ba2`
 
 ### Implemented Features
 
-- Automatic heater shutdown during completion of locally initiated automatic bed leveling.
-- Marlin Host Action Commands.
-- Marlin Host Prompt Support.
-- Automatic printing screen activation for OctoPrint print jobs.
-- Host-controlled print progress percentage.
-- Elapsed print job time.
-- Estimated remaining print time.
-- Automatic return to the main menu after successful print completion.
+- Automatic heater shutdown after locally initiated automatic bed leveling.
+- Host action commands and prompt support.
+- Host print screen, progress, elapsed time, remaining time and filename.
+- Physical host pause, resume and stop with OctoPrint scripts.
+- Saved position, positioning modes, extrusion coordinate and feedrate.
+- Host retraction, parking, position restoration and cancellation lift.
+- New-print completion flag reset.
+- Initial standalone SD printing and bidirectional SD/host transition validation.
 
-### Outstanding Development Tasks
+### Known Limitations and Outstanding Tasks
 
-1. Modify the physical Pause button to safely request an OctoPrint pause without executing independent Creality parking movements.
-2. Modify the physical Resume button to safely request an OctoPrint resume without executing independent extrusion or movement commands.
-3. Modify the physical Stop button to safely request OctoPrint cancellation without invoking inappropriate SD card abort routines.
-4. Synchronize the printer display and button states with OctoPrint pause, resume, and cancellation events.
-5. Configure and validate any required OctoPrint pause, resume, and cancellation G-code scripts.
-6. Verify safe print head parking, retraction, position restoration, heater behavior, and stepper motor timeout handling.
-7. Investigate displaying the current OctoPrint filename on the printer display.
-8. Validate SD card printing and its original Pause, Resume, and Stop functionality.
-9. Repeat regression testing of automatic bed leveling and heater shutdown using the latest firmware.
-10. Continue long-term reliability testing.
-11. Prepare a new GitHub firmware release after the remaining host control functionality has been validated.
+- Continue long-term reliability testing; the original intermittent display/cancellation failure has not been conclusively diagnosed.
+- Investigate transient SD startup progress if necessary.
+- Monitor intermittent OctoPrint cancellation position capture and validate unusual pause/resume conditions.
+- Printer-side filament runout is not supported or validated in this custom configuration. SD tests were performed with the sensor bypassed. The planned runout solution uses Raspberry Pi GPIO and OctoPrint rather than the printer mainboard.
+- Prepare a dedicated Cura profile and validate the Raspberry Pi runout implementation.
+- Prepare the next GitHub release, identifying the physically tested binary and configuration requirements.
 
 ### Safety and Compatibility Notes
 
-- Use OctoPrint to pause, resume, or cancel active host-controlled print jobs.
-- Do not use the physical printing screen Pause, Resume, or Stop buttons during host-controlled printing at this stage of development.
-- SD card printing compatibility is a design objective but has not yet been fully regression tested with the latest modifications.
-- Thermal protection remains enabled.
-- Successful initial testing does not constitute comprehensive validation of all printer operating conditions.
+- Physical host controls require the custom firmware and correctly configured OctoPrint scripts above.
+- SD compatibility has passed initial tests, not exhaustive validation. Cloud printing and power-loss recovery have not been comprehensively tested.
+- Thermal protection remains enabled. Initial functional testing does not establish reliability in all operating conditions.
+- Supervise testing and be prepared to stop the printer if motion or heating continues unexpectedly.
 
 ## Building the Firmware
 

@@ -141,7 +141,11 @@ lin 3D Printer Firmware
 #define BABY_Z_VAR TERN(HAS_BED_PROBE, probe.offset.z, dwin_zoffset)
 
   char shift_name[LONG_FILENAME_LENGTH + 1];
-  char current_file_name[30];
+char current_file_name[31];
+
+// Persistent filename for OctoPrint host printing
+static char host_print_filename[128] = {};
+
   static char *  print_name = card.longest_filename();
   static uint8_t print_len_name=strlen(print_name);
   int8_t shift_amt; // = 0
@@ -2781,6 +2785,29 @@ static void G29_small(void) //
 }
 #endif
 
+// Store the filename supplied by the host
+void DWIN_SetHostFilename(const char *name)
+{
+  if (!name) name = "";
+
+  strncpy(host_print_filename, name, sizeof(host_print_filename) - 1);
+  host_print_filename[sizeof(host_print_filename) - 1] = '\0';
+}
+
+// Clear the filename when the host print ends
+void DWIN_ClearHostFilename()
+{
+  host_print_filename[0] = '\0';
+}
+
+// Clear stale completion state before starting a new print.
+void DWIN_ResetPrintCompletionState()
+{
+  HMI_flag.print_finish = false;
+  HMI_flag.done_confirm_flag = false;
+  dwin_abort_flag = false;
+}
+
 void Goto_PrintProcess()
 {
   checkkey = PrintProcess;
@@ -2812,7 +2839,19 @@ void Goto_PrintProcess()
   ICON_Stop();
   // Copy into filebuf string before entry
   char shift_name[LONG_FILENAME_LENGTH + 1];
-  char *  name = card.longest_filename();
+
+// Use the host filename for OctoPrint jobs.
+// Preserve the original filename source for SD and cloud printing.
+char *name = (!card.isFileOpen() &&
+              !recovery.info.sd_printing_flag &&
+              !HMI_flag.cloud_printing_flag)
+  ? host_print_filename
+  : card.longest_filename();
+
+// Reset filename scrolling state for every screen entry
+print_name = name;
+print_len_name = strlen(name);
+left_move_index = 0;
 
   #if ENABLED(DWIN_CREALITY_480_LCD)
 
@@ -2820,9 +2859,7 @@ void Goto_PrintProcess()
   if(strlen(name)>30)
   {
     make_name_without_ext(shift_name,name,30); //将超过30字符的长文件名粘贴到新的字符串
-    print_name=name;
-    print_len_name=strlen(name);
-    left_move_index=0; 
+
     int8_t npos = _MAX(0U, DWIN_WIDTH - strlen(shift_name) * MENU_CHR_W) / 2;    
     DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Black, npos, FIEL_NAME_Y, shift_name);
   }
@@ -4782,8 +4819,21 @@ void HMI_Printing()
         Draw_Tune_Menu();
         break;
       case 1: // Pause
-        if (HMI_flag.pause_flag) 
-        {   //确定 
+  if (printingIsPaused())
+  {
+    // Request a host-controlled resume without SD or extrusion commands.
+    #if ENABLED(HOST_ACTION_COMMANDS) && defined(ACTION_ON_RESUME)
+      if (!card.isFileOpen() &&
+          !HMI_flag.cloud_printing_flag)
+      {
+        if (print_job_timer.isPaused())
+          host_action_resume();
+
+        DWIN_UpdateLCD();
+        return;
+      }
+  #endif
+
           Show_JPN_print_title();
           ICON_Pause();
           char cmd[40];
@@ -4841,6 +4891,20 @@ void HMI_PauseOrStop()
     { // pause window
       if (HMI_flag.select_flag) 
       {
+        // Request a host-controlled pause without SD pause or parking movements.
+        #if ENABLED(HOST_ACTION_COMMANDS) && defined(ACTION_ON_PAUSE)
+          if (!card.isFileOpen() &&
+              !HMI_flag.cloud_printing_flag)
+          {
+            if (print_job_timer.isRunning())
+              host_action_pause();
+
+            Goto_PrintProcess();
+            DWIN_UpdateLCD();
+            return;
+          }
+        #endif
+
         HMI_flag.pause_action = true;
         if(HMI_flag.cloud_printing_flag&&!HMI_flag.filement_resume_flag)
         {
@@ -4861,6 +4925,24 @@ void HMI_PauseOrStop()
     else if (select_print.now == 2) { // stop window
       if (HMI_flag.select_flag) 
       {
+    // Request host-controlled cancellation without invoking SD abort routines.
+    #if ENABLED(HOST_ACTION_COMMANDS) && defined(ACTION_ON_CANCEL)
+      if (!card.isFileOpen() &&
+          !HMI_flag.cloud_printing_flag)
+      {
+        if (print_job_timer.isRunning() || print_job_timer.isPaused())
+          host_action_cancel();
+
+        if (print_job_timer.isRunning() || print_job_timer.isPaused())
+          Goto_PrintProcess();
+        else
+          Goto_MainMenu();
+
+        DWIN_UpdateLCD();
+        return;
+      }
+    #endif
+
         if (HMI_flag.home_flag) planner.synchronize(); // Wait for planner moves to finish!
         wait_for_heatup = wait_for_user = false;       // Stop waiting for heating/user
 
@@ -7441,11 +7523,13 @@ void EachMomentUpdate()
         {
           next_move_file_name_ms=ms+DWIN_VAR_UPDATE_INTERVAL;
           memcpy(current_file_name,print_name+left_move_index,30); 
+          current_file_name[30] = '\0';
           //DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Black, 0, FIEL_NAME_Y, current_file_name);
           DWIN_Draw_Rectangle(1, Color_Bg_Black, 0, FIEL_NAME_Y, DWIN_WIDTH-1, FIEL_NAME_Y+20);
           DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Black, 0, FIEL_NAME_Y, current_file_name);
           left_move_index++;
-          if(left_move_index>=(print_len_name-30))left_move_index=0;
+          if (left_move_index > (print_len_name - 30))
+            left_move_index = 0;
         }
      }
   }
@@ -7946,7 +8030,7 @@ void Show_G_Pic(void)
       select_file.reset();
       // Start choice and print SD file
       HMI_flag.heat_flag = true;
-      HMI_flag.print_finish = false;
+      DWIN_ResetPrintCompletionState();
       HMI_ValueStruct.show_mode = 0;
       //rock_20210819
       recovery.info.sd_printing_flag=true;

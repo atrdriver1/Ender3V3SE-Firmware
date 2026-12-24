@@ -34,6 +34,7 @@
  * G60: Save current position
  *
  *   S<slot> - Memory slot # (0-based) to save into (default 0)
+ *   P       - Also save positioning modes and feedrate (custom extension).
  */
 void GcodeSuite::G60() {
   const uint8_t slot = parser.byteval('S');
@@ -45,6 +46,14 @@ void GcodeSuite::G60() {
 
   stored_position[slot] = current_position;
   SBI(saved_slots[slot >> 3], slot & 0x07);
+
+  // Custom extension: optionally save the printing state.
+  stored_print_state_valid[slot] = parser.seen_test('P');
+
+  if (stored_print_state_valid[slot]) {
+    stored_axis_relative[slot] = axis_relative;
+    stored_feedrate[slot] = feedrate_mm_s;
+  }
 
   #if ENABLED(SAVED_POSITIONS_DEBUG)
     const xyze_pos_t &pos = stored_position[slot];

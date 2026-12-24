@@ -751,6 +751,11 @@ void Popup_Window_Leveling();
 void Goto_PrintProcess();
 void Goto_MainMenu();
 
+// Custom host print filename support
+void DWIN_SetHostFilename(const char *name);
+void DWIN_ClearHostFilename();
+void DWIN_ResetPrintCompletionState();
+
 // Variable control
 void HMI_Move_X();
 void HMI_Move_Y();

@@ -39,6 +39,7 @@
  *   S<slot>  - Slot # (0-based) to restore from (default 0).
  *   X Y Z    - Axes to restore. At least one is required.
  *   E - Restore extruder position
+ *   P - Also restore saved positioning modes and feedrate (custom extension).
  *
  *   If XYZE are not given, default restore uses the smart blocking move.
  */
@@ -89,6 +90,13 @@ void GcodeSuite::G61(void) {
   }
 
   feedrate_mm_s = saved_feedrate;
+
+  // Custom extension: optionally restore the saved printing state.
+  if (parser.seen_test('P') && stored_print_state_valid[slot]) {
+    axis_relative = stored_axis_relative[slot];
+    feedrate_mm_s = stored_feedrate[slot];
+    stored_print_state_valid[slot] = false;
+  }
 }
 
 #endif // SAVED_POSITIONS

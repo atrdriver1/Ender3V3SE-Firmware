@@ -46,6 +46,11 @@ extern xyze_pos_t current_position,  // High-level current tool position
 #if SAVED_POSITIONS
   extern uint8_t saved_slots[(SAVED_POSITIONS + 7) >> 3];
   extern xyze_pos_t stored_position[SAVED_POSITIONS];
+
+  // Custom extension: saved printing state for host pause/resume.
+  extern uint8_t stored_axis_relative[SAVED_POSITIONS];
+  extern feedRate_t stored_feedrate[SAVED_POSITIONS];
+  extern bool stored_print_state_valid[SAVED_POSITIONS];
 #endif
 
 // Scratch space for a cartesian result

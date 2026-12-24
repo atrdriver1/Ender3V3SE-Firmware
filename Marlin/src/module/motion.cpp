@@ -103,6 +103,11 @@ xyze_pos_t destination; // {0}
 #if SAVED_POSITIONS
   uint8_t saved_slots[(SAVED_POSITIONS + 7) >> 3];
   xyze_pos_t stored_position[SAVED_POSITIONS];
+
+  // Custom extension: saved printing state for host pause/resume.
+  uint8_t stored_axis_relative[SAVED_POSITIONS] = {};
+  feedRate_t stored_feedrate[SAVED_POSITIONS] = {};
+  bool stored_print_state_valid[SAVED_POSITIONS] = {};
 #endif
 
 // The active extruder (tool). Set with T<extruder> command.

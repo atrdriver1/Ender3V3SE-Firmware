@@ -26,11 +26,23 @@
 
 #include "../gcode.h"
 #include "../../lcd/marlinui.h"
+#if ENABLED(DWIN_CREALITY_LCD)
+  #include "../../lcd/dwin/e3v2/dwin.h"
+#endif
 
 /**
  * M117: Set LCD Status Message
  */
 void GcodeSuite::M117() {
+
+  // Custom host print filename support
+  #if ENABLED(DWIN_CREALITY_LCD)
+    if (parser.string_arg &&
+        strncmp(parser.string_arg, "FILENAME:", 9) == 0) {
+      DWIN_SetHostFilename(parser.string_arg + 9);
+      return;
+    }
+  #endif
 
   if (parser.string_arg && parser.string_arg[0])
     ui.set_status(parser.string_arg);

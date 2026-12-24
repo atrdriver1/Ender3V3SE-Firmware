@@ -43,6 +43,8 @@ void GcodeSuite::M75() {
   #if ENABLED(DWIN_CREALITY_LCD)
     if (!card.isFileOpen()) {
       if (new_job) {
+        DWIN_ResetPrintCompletionState();
+
         #if ENABLED(LCD_SET_PROGRESS_MANUALLY)
           ui.set_progress(0);
         #endif
@@ -62,6 +64,12 @@ void GcodeSuite::M75() {
  */
 void GcodeSuite::M76() {
   print_job_timer.pause();
+
+  #if ENABLED(DWIN_CREALITY_LCD)
+    if (!card.isFileOpen() && !HMI_flag.cloud_printing_flag &&
+        print_job_timer.isPaused())
+      Goto_PrintProcess();
+  #endif
 }
 
 /**
@@ -69,10 +77,11 @@ void GcodeSuite::M76() {
  */
 void GcodeSuite::M77() {
   print_job_timer.stop();
-
   #if ENABLED(DWIN_CREALITY_LCD)
-    if (!card.isFileOpen())
+    if (!card.isFileOpen()) {
+      DWIN_ClearHostFilename();
       Goto_MainMenu();
+    }
   #endif
 }
 
